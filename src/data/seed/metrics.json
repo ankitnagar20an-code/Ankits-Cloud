@@ -1,0 +1,24 @@
+[
+  {
+    "clientId": "client-001",
+    "updatedAt": "2026-02-20T00:00:00.000Z",
+    "dataPoints": [
+      { "date": "2026-01-22", "leads": 18, "qualified": 6, "pipeline": 4, "closed": 1 },
+      { "date": "2026-01-29", "leads": 24, "qualified": 9, "pipeline": 6, "closed": 2 },
+      { "date": "2026-02-05", "leads": 31, "qualified": 12, "pipeline": 8, "closed": 3 },
+      { "date": "2026-02-12", "leads": 27, "qualified": 10, "pipeline": 7, "closed": 2 },
+      { "date": "2026-02-19", "leads": 38, "qualified": 15, "pipeline": 10, "closed": 4 }
+    ]
+  },
+  {
+    "clientId": "client-002",
+    "updatedAt": "2026-02-20T00:00:00.000Z",
+    "dataPoints": [
+      { "date": "2026-01-22", "leads": 42, "qualified": 18, "pipeline": 12, "closed": 5 },
+      { "date": "2026-01-29", "leads": 55, "qualified": 24, "pipeline": 16, "closed": 7 },
+      { "date": "2026-02-05", "leads": 61, "qualified": 28, "pipeline": 20, "closed": 9 },
+      { "date": "2026-02-12", "leads": 58, "qualified": 26, "pipeline": 18, "closed": 8 },
+      { "date": "2026-02-19", "leads": 74, "qualified": 33, "pipeline": 24, "closed": 11 }
+    ]
+  }
+]

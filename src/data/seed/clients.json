@@ -1,0 +1,18 @@
+[
+  {
+    "id": "client-001",
+    "name": "Rohan Mehta",
+    "email": "rohan@democlient.com",
+    "hashedPassword": "$2a$12$/585CM8wbAQPl9/sWYK/iuWXhDmXXKzA.lV0p.k/YVdSb4/srXive",
+    "plan": "systems-build",
+    "createdAt": "2026-01-10T00:00:00.000Z"
+  },
+  {
+    "id": "client-002",
+    "name": "Priya Nair",
+    "email": "priya@nexusops.in",
+    "hashedPassword": "$2a$12$IMxT.t0vC3YkxdBG6SS4UueppH.i.2lkZfJqAcTdyen.y2fq4jK0i",
+    "plan": "ongoing-partner",
+    "createdAt": "2025-11-05T00:00:00.000Z"
+  }
+]

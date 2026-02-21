@@ -1,0 +1,22 @@
+[
+  {
+    "clientId": "client-001",
+    "companyName": "DemoClient Pvt Ltd",
+    "website": "https://democlient.com",
+    "industry": "SaaS / HR Tech",
+    "teamSize": "11–50",
+    "currentRevenue": "₹1–5Cr",
+    "primaryGoal": "Build a repeatable outbound motion and reduce founder dependency on sales.",
+    "updatedAt": "2026-01-15T00:00:00.000Z"
+  },
+  {
+    "clientId": "client-002",
+    "companyName": "NexusOps India",
+    "website": "https://nexusops.in",
+    "industry": "B2B Logistics SaaS",
+    "teamSize": "51–200",
+    "currentRevenue": "₹5–20Cr",
+    "primaryGoal": "Scale enterprise pipeline and build a partner channel that runs without the founders.",
+    "updatedAt": "2026-02-01T00:00:00.000Z"
+  }
+]
