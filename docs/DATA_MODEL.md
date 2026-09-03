@@ -1,8 +1,8 @@
 # Luma Workforce — Data Model
 
-Status: **proposal, not yet implemented**. All tables carry `company_id` for multi-tenant readiness (RLS-scoped) even though Milestone 001 runs with a single company. All primary keys are `uuid` unless noted. All tables have `created_at timestamptz default now()`; mutable tables also have `updated_at`.
+Status: **approved for foundation work**. All tables carry `company_id` for multi-tenant readiness (RLS-scoped) even though Milestone 001 runs with a single company. All primary keys are `uuid` unless noted. All tables have `created_at timestamptz default now()`; mutable tables also have `updated_at`.
 
-Two tables beyond the spec's initial list are proposed, each justified below: `approvals` and `employee_memory`. No other additions.
+Two tables beyond the spec's initial list are approved additions: `approvals` and `employee_memory`. No other additions.
 
 ## Entity overview
 
@@ -50,8 +50,8 @@ AI employee identity. Persistent; execution is ephemeral (`runs`).
 | title | text | e.g. "Chief of Staff" |
 | department_id | uuid fk → departments, nullable | |
 | system_prompt | text | persistent identity/instructions |
-| model_provider | text | e.g. `openai` — selects a `ModelProvider` adapter |
-| model_name | text | e.g. `gpt-4.1` |
+| model_provider | text | `mock` \| `bedrock` \| (later) `openai` \| `anthropic` \| `gemini` — selects a `ModelProvider` adapter; nothing provider-specific lives outside this column + `packages/providers` |
+| model_name | text | e.g. `anthropic.claude-*` (Bedrock model id), or a mock scenario id when `model_provider = mock` |
 | status | text enum | `active`, `disabled` |
 | created_at / updated_at | timestamptz | |
 
@@ -80,7 +80,7 @@ Explicit, versionable reporting edges (who reports to whom).
 | effective_from | timestamptz | |
 | effective_to | timestamptz nullable | null = current |
 
-Unique partial index on `(employee_id) where is_primary and effective_to is null` keeps "current primary manager" a fast, unambiguous lookup while allowing history/matrix orgs later without migrating the shape.
+Unique partial index on `(employee_id) where is_primary and effective_to is null` keeps "current primary manager" a fast, unambiguous lookup while allowing history/matrix orgs later without migrating the shape. Escalation logic (MILESTONE_001.md) walks this table (`manager_employee_id` of the reviewing employee) rather than hardcoding "escalate to Aria."
 
 ## mandates
 A founder's top-level ask. One mandate = one end-to-end run of the workforce.
@@ -93,9 +93,10 @@ A founder's top-level ask. One mandate = one end-to-end run of the workforce.
 | owner_employee_id | uuid fk → employees | defaults to the Chief of Staff |
 | title | text | short label |
 | brief | text | the raw mandate text from the founder |
-| status | text enum | `received`, `planning`, `in_progress`, `in_review`, `completed`, `failed`, `cancelled` |
+| status | text enum | `received`, `planning`, `in_progress`, `in_review`, `completed`, `failed`, `cancelled`, `blocked` (limit/budget breach) |
 | constraints | jsonb | e.g. `{"no_external_actions": true}` — M001 always sets this |
-| max_cost_usd | numeric nullable | budget ceiling; see COST_MODEL.md |
+| max_cost_usd | numeric nullable | budget ceiling; overridable per mandate, see `limits_override` and COST_MODEL.md |
+| limits_override | jsonb nullable | per-mandate overrides of the default limits config (SECURITY_AND_EXECUTION.md §1) — e.g. a tighter `max_model_calls_per_run` for a cheap test mandate. Null = use defaults entirely. |
 | created_at / updated_at / completed_at | timestamptz | |
 
 `actual_cost_usd` is **not** a stored column — see COST_MODEL.md for why it's computed on read for M001.
@@ -113,14 +114,15 @@ A unit of delegated work, assigned to exactly one employee.
 | created_by_employee_id | uuid fk → employees, nullable | which employee's run created this task (null = system/root, i.e. the mandate itself) |
 | title | text | |
 | description | text | instructions/context for the assignee |
-| status | text enum | `pending`, `blocked`, `assigned`, `in_progress`, `in_review`, `revision_requested`, `approved`, `completed`, `failed`, `cancelled` |
-| input | jsonb | structured input passed to the run |
-| output | jsonb nullable | structured result (e.g. artifact ids) |
+| status | text enum | `pending`, `blocked`, `assigned`, `in_progress`, `in_review`, `revision_requested`, `escalated`, `approved`, `completed`, `failed`, `cancelled` |
+| input | jsonb | structured input/context for the task |
+| output | jsonb nullable | structured result reference (e.g. artifact ids) |
 | revision_count | int default 0 | |
-| max_revisions | int default 1 | hard cap — see SECURITY_AND_EXECUTION.md |
+| max_revisions | int default 1 | hard cap — see SECURITY_AND_EXECUTION.md §1 |
+| escalated_to_employee_id | uuid fk → employees, nullable | set when a second rejection auto-escalates the task past `max_revisions` |
 | created_at / updated_at / started_at / completed_at | timestamptz | |
 
-`blocked` means one or more `task_dependencies` are unresolved; the worker only considers a task runnable once every dependency is `completed`/`approved`.
+`blocked` means one or more `task_dependencies` are unresolved; the worker only considers a task runnable once every dependency is `completed`/`approved`. `escalated` means the manager's review rejected the work a second time and the task has been handed to the manager's own manager per the escalation rule.
 
 ## task_dependencies
 DAG edges. A task cannot start until all its dependencies are resolved.
@@ -144,29 +146,33 @@ Append-only audit + trigger log. Never updated, never deleted.
 | mandate_id | uuid fk → mandates, nullable | |
 | task_id | uuid fk → tasks, nullable | |
 | run_id | uuid fk → runs, nullable | |
-| event_type | text | e.g. `mandate.received`, `task.created`, `task.assigned`, `task.status_changed`, `task.unblocked`, `run.started`, `run.completed`, `run.failed`, `employee.woken` |
+| event_type | text | e.g. `mandate.received`, `task.created`, `task.assigned`, `task.status_changed`, `task.unblocked`, `task.escalated`, `run.started`, `run.completed`, `run.failed`, `run.limit_exceeded`, `mandate.budget_exceeded`, `employee.woken` |
 | actor_type | text enum | `system`, `employee`, `user` |
 | actor_id | uuid nullable | employee_id or user_id |
 | payload | jsonb | event-specific detail |
 | created_at | timestamptz | |
 
-`event_type` is a versioned contract (see ARCHITECTURE.md §9) — treat additions as additive-only; never repurpose an existing type's meaning.
+`event_type` is a versioned contract (see ARCHITECTURE.md §10) — treat additions as additive-only; never repurpose an existing type's meaning. This is also the table the orchestrator's claim loop reads to decide "what happens next" — no employee run ever queries or writes another employee's run directly (ARCHITECTURE.md §2a); it only ever produces events/tasks/messages that the orchestrator, reading this table, turns into the next run.
 
 ## runs
-One execution attempt by one employee against one task.
+One execution attempt by one employee against one task. This is the primary causality record (ARCHITECTURE.md §7).
 
 | column | type | notes |
 |---|---|---|
 | id | uuid pk | |
 | company_id | uuid fk → companies | |
+| mandate_id | uuid fk → mandates | denormalized so causal queries don't require a join through `tasks` |
 | task_id | uuid fk → tasks | |
 | employee_id | uuid fk → employees | |
-| attempt_number | int | 1, 2, ... (bounded by task-level retry limit) |
+| trigger_event_id | uuid fk → events | the specific event that caused the orchestrator to start this run |
+| parent_run_id | uuid fk → runs, nullable | set when this run exists as a causal consequence of another run's output (e.g. Sana's review run's outcome led to this Researcher re-run) — a causal link, never an invocation link (ARCHITECTURE.md §2a forbids the latter) |
+| attempt | int | 1, 2, ... — attempt number within the task's retry budget |
 | status | text enum | `queued`, `running`, `succeeded`, `failed`, `timed_out`, `cancelled` |
 | model_provider | text | |
 | model_name | text | |
 | step_count | int default 0 | model calls made this run |
 | tool_call_count | int default 0 | |
+| effective_limits | jsonb | snapshot of the limits actually applied to this run at start (max model/tool calls, timeout, spend ceiling) — resolved from the shared config plus any `mandates.limits_override`, captured because config can change over time and a later audit must see what applied *then*, not what applies *now* |
 | error | text nullable | |
 | started_at / ended_at | timestamptz | |
 
@@ -238,7 +244,7 @@ Per tool invocation telemetry, and the enforcement point for external side effec
 | created_at / completed_at | timestamptz | |
 
 ## approvals
-Generic decision gate. Serves two purposes with one shape: (a) Sana's review of Researcher's work in M001, and (b) the future approval requirement for any side-effecting tool call. Modeling these as the same table now means the review workflow M001 builds is the same mechanism that will gate real side effects later — not a parallel one that needs reconciling.
+Generic decision gate. Serves two purposes with one shape: (a) a manager's review of a subordinate's work in M001 (Sana → Researcher), and (b) the future approval requirement for any side-effecting tool call. Modeling these as the same table now means the review workflow M001 builds is the same mechanism that will gate real side effects later — not a parallel one that needs reconciling.
 
 | column | type | notes |
 |---|---|---|
@@ -256,7 +262,7 @@ Generic decision gate. Serves two purposes with one shape: (a) Sana's review of 
 Exactly one of `task_id` / `tool_call_id` is set (check constraint).
 
 ## employee_memory
-Scaffolded, minimally used in M001. Full retrieval strategy is explicitly deferred — see ARCHITECTURE.md §4.6 and the open questions in the summary.
+Schema-only for M001; deliberately not implemented as a retrieval system yet (ARCHITECTURE.md §4.6). The column shape below is intentionally minimal — the actual provenance a future memory system needs to draw on lives in `events`, `messages`, `artifacts`, and `runs`, all already linked by `mandate_id`/`task_id`/`run_id`/`created_by_employee_id`. This table is a placeholder surface for whatever a future milestone decides to write into it, not the source of provenance itself.
 
 | column | type | notes |
 |---|---|---|
@@ -265,6 +271,7 @@ Scaffolded, minimally used in M001. Full retrieval strategy is explicitly deferr
 | employee_id | uuid fk → employees | |
 | scope | text enum | `mandate`, `long_term` |
 | mandate_id | uuid fk → mandates, nullable | set when `scope = mandate` |
+| source_event_id | uuid fk → events, nullable | if this memory row was derived from a specific event, preserve the link so provenance is never lost even at this minimal stage |
 | content | text | |
 | created_at | timestamptz | |
 
@@ -275,7 +282,7 @@ M001 writes at most one `long_term` row per employee per completed mandate (e.g.
 - `tasks(mandate_id, status)`, `tasks(assigned_employee_id, status)`
 - `task_dependencies(task_id)`, `task_dependencies(depends_on_task_id)`
 - `events(mandate_id, created_at)`, `events(task_id, created_at)`
-- `runs(task_id, attempt_number)`
+- `runs(task_id, attempt)`, `runs(mandate_id)`, `runs(trigger_event_id)`, `runs(parent_run_id)`
 - `model_usage(run_id)`, `tool_calls(run_id)`
 - Every `company_id` column indexed (RLS filters on it constantly)
 
