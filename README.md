@@ -73,3 +73,26 @@ Set `DATA_PROVIDER=github`. Data is read from and written to JSON files in your 
 2. Set all environment variables in Vercel dashboard
 3. Set `DATA_PROVIDER=github` and configure GitHub adapter env vars
 4. Deploy
+
+## LinkedIn marketing skills
+
+`.claude/` vendors [sergebulaev/linkedin-skills](https://github.com/sergebulaev/linkedin-skills) (MIT) — 11 Claude Code skills for drafting Luma Growth Lab's own LinkedIn posts, comments, replies, and content plans in-voice. Every skill drafts first and waits for approval before anything publishes.
+
+Ask Claude things like "write a LinkedIn post about our latest case study" or "draft a comment on this post: `<url>`" and the matching skill activates.
+
+Setup (all optional — skills draft-only with nothing configured):
+
+```bash
+cp .claude/.env.example .claude/.env
+pip install -r .claude/requirements.txt
+```
+
+Then fill in `.claude/.env` with Luma Growth Lab's own credentials:
+
+| Variable | Enables |
+|---|---|
+| `PUBLORA_API_KEY` + `LINKEDIN_PLATFORM_ID` | Auto-post/comment on our LinkedIn via [Publora](https://publora.com) (connect our LinkedIn account there first) |
+| `APIFY_TOKEN` | Auto-fetch post/comment text by URL instead of pasting it in |
+| `PIXFARO_TOKEN` | Auto-generate on-brand post illustrations |
+
+See `.claude/skills/*/SKILL.md` for what each skill does.
